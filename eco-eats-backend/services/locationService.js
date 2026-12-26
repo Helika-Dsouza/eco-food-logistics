@@ -63,10 +63,16 @@ async function geocodeAddress(address) {
     const cacheKey = address.trim().toLowerCase();
     if (geocodeCache.has(cacheKey)) return geocodeCache.get(cacheKey);
 
-    const url = new URL('/search', GEOCODER_BASE_URL);
-    url.searchParams.set('format', 'json');
-    url.searchParams.set('limit', '1');
-    url.searchParams.set('q', address);
+   const locationIqKey = process.env.LOCATIONIQ_API_KEY;
+const url = locationIqKey
+  ? new URL('https://' + 'us1.' + 'locationiq.com' + '/v1/search')
+  : new URL('/search', GEOCODER_BASE_URL);
+url.searchParams.set('format', 'json');
+url.searchParams.set('limit', '1');
+url.searchParams.set('q', address);
+if (locationIqKey) {
+  url.searchParams.set('key', locationIqKey);
+}
 
     const response = await fetch(url, {
         headers: {
