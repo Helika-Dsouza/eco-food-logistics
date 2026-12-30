@@ -63,8 +63,7 @@ function readingPayload(row) {
 
 function statusFromFreshness(freshness, prediction) {
     const predictedState = prediction?.state || '';
-    const isEmpty = prediction?.isEmptyBaseline
-        ?? (predictedState === 'empty' || prediction?.label?.includes('empty'));
+    const isEmpty = predictedState === 'empty' || prediction?.label?.includes('empty');
     const isFresh = ['fresh', 'good', 'excellent'].includes(predictedState)
         || (!isEmpty && ['excellent', 'good'].includes(freshness.state));
     const stillEdible = !isEmpty && freshness.state !== 'unsafe';
@@ -81,12 +80,11 @@ function displayFreshnessForFlags(freshness, flags) {
     if (flags.emptyBox) {
         return {
             ...freshness,
-            score: null,
-            state: 'empty',
+            score: freshness.score,
+            state: freshness.state,
             effectiveExpiryDate: null,
             remainingShelfLifeMinutes: null,
-            recommendation: 'No food detected. Freshness scoring will start when food is placed in the container.',
-            signals: ['Sensor readings match the calibrated empty-container baseline.']
+            recommendation: freshness.recommendation || 'Container matches the open-container baseline. Sensor condition is stable, but add food before routing.'
         };
     }
 
@@ -120,9 +118,7 @@ function hasLiveSensorValues(row = {}) {
 
 function buildDisplayFreshness(payload = {}, options = {}) {
     const freshness = buildFreshnessSnapshot(payload, options);
-    const prediction = Object.prototype.hasOwnProperty.call(options, 'prediction')
-        ? options.prediction
-        : classifyReading(payload) || freshness.model?.calibratedPrediction || null;
+    const prediction = options.prediction || classifyReading(payload) || freshness.model?.calibratedPrediction || null;
     const flags = statusFromFreshness(freshness, prediction);
     const displayFreshness = displayFreshnessForFlags(freshness, flags);
 
@@ -167,18 +163,13 @@ router.get('/live-status', async (req, res) => {
 
         const payload = readingPayload(latest);
         const rawPrediction = classifyReading(payload);
-        const category = req.query.category || categoryFromPrediction(rawPrediction);
-        const selectedPrediction = category === 'ripe-banana' && !rawPrediction?.isEmptyBaseline
-            ? null
-            : rawPrediction;
         const { prediction, flags, displayFreshness } = buildDisplayFreshness(payload, {
-            category,
-            prediction: selectedPrediction,
+            category: req.query.category || categoryFromPrediction(rawPrediction),
+            prediction: rawPrediction,
             now: new Date()
         });
 
         return res.status(200).json({
-            category,
             observedAt: latest.observedAt,
             rowNumber: latest.rowNumber,
             reading: payload,

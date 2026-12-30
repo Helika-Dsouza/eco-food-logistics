@@ -35,19 +35,6 @@ const CATEGORY_PROFILES = {
     gasWatch: 50,
     gasCritical: 78
   },
-  'ripe-banana': {
-    label: 'Ripe banana',
-    idealTempC: 15,
-    coldSafeMaxC: 18,
-    chillingMinC: 13,
-    hotHoldingMinC: null,
-    dangerMaxC: 30,
-    idealHumidityPct: 90,
-    humidityMin: 85,
-    humidityMax: 95,
-    gasWatch: 50,
-    gasCritical: 75
-  },
   bakery: {
     label: 'Bakery',
     idealTempC: 22,
@@ -92,7 +79,6 @@ const round = (value, places = 1) => Number(value.toFixed(places));
 
 function temperatureBand(temperatureC, profile) {
   if (profile.hotHoldingMinC !== null && temperatureC >= profile.hotHoldingMinC) return 'hot_holding';
-  if (profile.chillingMinC !== undefined && temperatureC < profile.chillingMinC) return 'chilling_risk';
   if (temperatureC <= profile.coldSafeMaxC) return 'safe';
   if (temperatureC < profile.dangerMaxC) return 'watch';
   return 'critical';
@@ -102,7 +88,6 @@ function thermalStress(temperatureC, profile) {
   const band = temperatureBand(temperatureC, profile);
 
   if (band === 'hot_holding') return 4;
-  if (band === 'chilling_risk') return clamp(28 + (profile.chillingMinC - temperatureC) * 4, 28, 60);
   if (band === 'safe') return clamp(Math.abs(temperatureC - profile.idealTempC) * 1.4, 0, 8);
   if (band === 'watch') {
     return clamp(18 + ((temperatureC - profile.coldSafeMaxC) / Math.max(1, profile.dangerMaxC - profile.coldSafeMaxC)) * 26, 18, 44);

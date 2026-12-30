@@ -33,7 +33,7 @@ const FoodItemSchema = new mongoose.Schema({
         score: { type: Number },
         state: {
             type: String,
-            enum: ['excellent', 'good', 'watch', 'critical', 'unsafe', 'unknown', 'empty'],
+            enum: ['excellent', 'good', 'watch', 'critical', 'unsafe', 'unknown'],
             default: 'unknown'
         },
         temperatureC: { type: Number },

@@ -3,7 +3,6 @@ export const CATEGORY_OPTIONS = [
   { value: 'general', label: 'General' },
   { value: 'prepared-meals', label: 'Prepared meals' },
   { value: 'produce', label: 'Produce' },
-  { value: 'ripe-banana', label: 'Ripe banana' },
   { value: 'bakery', label: 'Bakery' },
   { value: 'dairy', label: 'Dairy' },
   { value: 'packaged', label: 'Packaged' }
@@ -78,7 +77,6 @@ export function freshnessLabel(state) {
     watch: 'Watch',
     critical: 'Critical',
     unsafe: 'Unsafe',
-    empty: 'Empty box',
     unknown: 'No sensor'
   };
 

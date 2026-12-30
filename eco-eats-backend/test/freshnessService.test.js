@@ -60,11 +60,6 @@ test('buildFreshnessSnapshot marks very high gas readings unsafe', () => {
 
 test('buildFreshnessSnapshot uses MQ readings to estimate spoilage hours', () => {
     const now = new Date('2026-05-01T10:00:00.000Z');
-    const withoutGas = buildFreshnessSnapshot({
-        temperatureC: 8,
-        humidityPct: 68,
-        readingAt: now
-    }, { now, category: 'prepared-meals' });
     const snapshot = buildFreshnessSnapshot({
         temperatureC: 8,
         humidityPct: 68,
@@ -75,13 +70,13 @@ test('buildFreshnessSnapshot uses MQ readings to estimate spoilage hours', () =>
     }, { now, category: 'prepared-meals' });
 
     assert.equal(snapshot.mq3, 320);
-    assert.ok(snapshot.score < withoutGas.score);
+    assert.ok(snapshot.score < 75);
     assert.ok(snapshot.remainingShelfLifeMinutes > 0);
     assert.ok(snapshot.remainingShelfLifeMinutes <= 120);
     assert.ok(snapshot.effectiveExpiryDate > now);
 });
 
-test('buildFreshnessSnapshot treats an empty-container calibration match as empty with no score', () => {
+test('buildFreshnessSnapshot treats an empty-container calibration match as unknown instead of unsafe', () => {
     const now = new Date('2026-05-02T02:30:00.000Z');
     const snapshot = buildFreshnessSnapshot({
         mq2: 0,
@@ -92,10 +87,10 @@ test('buildFreshnessSnapshot treats an empty-container calibration match as empt
         readingAt: now
     }, { now, category: 'packaged' });
 
-    assert.equal(snapshot.state, 'empty');
+    assert.equal(snapshot.state, 'unknown');
     assert.equal(snapshot.score, null);
     assert.equal(snapshot.remainingShelfLifeMinutes, null);
-    assert.match(snapshot.recommendation, /no food detected/i);
+    assert.match(snapshot.recommendation, /empty baseline/i);
 });
 
 test('buildFreshnessSnapshot uses the fresh chips calibration to avoid unsafe live scoring', () => {
@@ -112,22 +107,6 @@ test('buildFreshnessSnapshot uses the fresh chips calibration to avoid unsafe li
     assert.notEqual(snapshot.state, 'unsafe');
     assert.ok(snapshot.score >= 55);
     assert.match(snapshot.signals[0], /fresh_opened_chips/i);
-});
-
-test('buildFreshnessSnapshot does not apply unrelated food calibration overrides to bananas', () => {
-    const now = new Date('2026-05-02T02:30:00.000Z');
-    const snapshot = buildFreshnessSnapshot({
-        mq2: 0,
-        mq3: 674,
-        mq135: 40,
-        temperatureC: 34.4,
-        humidityPct: 62.6,
-        readingAt: now
-    }, { now, category: 'ripe-banana' });
-
-    assert.equal(snapshot.model.categoryProfile, 'Ripe banana');
-    assert.equal(snapshot.model.calibratedPrediction, undefined);
-    assert.ok(snapshot.score < 90);
 });
 
 test('q10Rate increases spoilage pressure as temperature rises', () => {
