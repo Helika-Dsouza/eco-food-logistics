@@ -1,8 +1,9 @@
 const SheetTelemetryImport = require('../models/SheetTelemetryImport');
 const { TelemetryError, attachTelemetryToFood } = require('./telemetryService');
 
-const DEFAULT_SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1qCRE33JypGTtCES4XPTxXhwij1KI5cxqJ9jlQcwfKtE/edit?usp=sharing';
+const DEFAULT_SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1hRhpZeL85X4MQGVMKTSB6TvAoMgBxgfODC9vhznZFKk/edit?usp=sharing';
 const DEFAULT_RANGE = 'Telemetry!A2:H';
+const DEFAULT_POLL_INTERVAL_MS = 15000;
 const SCOPES = ['https://www.googleapis.com/auth/spreadsheets.readonly'];
 let lastImportSummary = null;
 let pollingTimer = null;
@@ -129,11 +130,11 @@ function getSheetsConfig(env = process.env) {
     const range = cleanValue(env.GOOGLE_SHEETS_TELEMETRY_RANGE) || DEFAULT_RANGE;
     const publicCsvUrl = cleanValue(env.GOOGLE_SHEETS_PUBLIC_CSV_URL);
     const publicGid = cleanValue(env.GOOGLE_SHEETS_PUBLIC_GID || env.GOOGLE_SHEETS_GID || '0');
-    const defaultDeviceId = cleanValue(env.GOOGLE_SHEETS_DEFAULT_DEVICE_ID);
+    const defaultDeviceId = cleanValue(env.GOOGLE_SHEETS_DEFAULT_DEVICE_ID) || 'eco-device-001';
     const usingDefaultLiveSheet = !env.GOOGLE_SHEETS_SPREADSHEET_ID && !env.GOOGLE_SHEETS_URL && !publicCsvUrl;
     const hasHeader = parseBoolean(env.GOOGLE_SHEETS_HAS_HEADER, Boolean(publicCsvUrl || env.GOOGLE_SHEETS_URL || usingDefaultLiveSheet));
     const syncTokenConfigured = Boolean(cleanValue(env.SHEETS_SYNC_TOKEN));
-    const pollIntervalMs = Number(env.SHEETS_POLL_INTERVAL_MS || 0);
+    const pollIntervalMs = Number(env.SHEETS_POLL_INTERVAL_MS || DEFAULT_POLL_INTERVAL_MS);
     const importMaxRows = Number(env.GOOGLE_SHEETS_IMPORT_MAX_ROWS || 150);
     const serviceAccountReady = Boolean(spreadsheetId && serviceAccountEmail && privateKey);
     const publicCsvReady = Boolean(publicCsvUrl || spreadsheetId);
@@ -543,10 +544,12 @@ function startSheetsTelemetryPolling() {
         return null;
     }
 
-    pollingTimer = setInterval(() => {
+    const poll = () => {
         importTelemetryFromSheets()
             .catch((err) => console.error('Google Sheets telemetry import failed:', err.message));
-    }, config.pollIntervalMs);
+    };
+    poll();
+    pollingTimer = setInterval(poll, config.pollIntervalMs);
     pollingTimer.unref?.();
     return pollingTimer;
 }
@@ -561,6 +564,7 @@ function stopSheetsTelemetryPolling() {
 module.exports = {
     DEFAULT_RANGE,
     DEFAULT_SPREADSHEET_URL,
+    DEFAULT_POLL_INTERVAL_MS,
     buildImportKey,
     getSheetsConfig,
     getSheetsStatus,

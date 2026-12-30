@@ -34,7 +34,7 @@ function defaultExpiryLocal(hours = 8) {
 }
 
 const initialSensor = {
-  category: 'prepared-meals',
+  category: 'ripe-banana',
   expiryDate: defaultExpiryLocal(),
   temperatureC: 4,
   humidityPct: 60,
@@ -345,6 +345,7 @@ const DispatchMap = ({ allocations, activeAllocationKey, onSelectAllocation }) =
 const FreshnessLab = () => {
   const [sensor, setSensor] = useState(initialSensor);
   const [freshness, setFreshness] = useState(null);
+  const [liveSheetReading, setLiveSheetReading] = useState(null);
   const [previewStatus, setPreviewStatus] = useState('Live model ready.');
   const [telemetryStatus, setTelemetryStatus] = useState('');
   const [centerData, setCenterData] = useState(initialCenter);
@@ -389,6 +390,7 @@ const FreshnessLab = () => {
 
   const applyLiveSheetStatus = useCallback((status) => {
     const reading = status?.reading || {};
+    setLiveSheetReading(status);
     const liveFood = status?.reading?.foodItemId
       ? foods.find((item) => item._id === status.reading.foodItemId)
       : foods.find((item) => item.deviceId && item.deviceId === status.reading?.deviceId);
@@ -418,7 +420,7 @@ const FreshnessLab = () => {
     }
 
     try {
-      const res = await api.get('/iot/live-status');
+      const res = await api.get('/iot/live-status', { params: { category: sensor.category } });
       applyLiveSheetStatus(res.data);
     } catch (err) {
       console.error('Live sheet status failed:', err);
@@ -430,7 +432,7 @@ const FreshnessLab = () => {
         setLoadingLiveSheet(false);
       }
     }
-  }, [applyLiveSheetStatus]);
+  }, [applyLiveSheetStatus, sensor.category]);
 
   const applyPreset = (preset) => {
     setSensor((current) => ({
@@ -591,6 +593,28 @@ const FreshnessLab = () => {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      if (liveSheetReading?.flags?.emptyBox) {
+        setFreshness(liveSheetReading.freshness);
+        setPreviewStatus('Empty container detected. No freshness score is shown until food is detected.');
+        return;
+      }
+
+      const liveReading = liveSheetReading?.reading;
+      const liveValues = { temperatureC, humidityPct, gasLevel };
+      const isCurrentSheetReading = liveSheetReading?.category === category
+        && liveReading
+        && ['temperatureC', 'humidityPct', 'gasLevel'].every((field) => (
+          liveReading[field] !== null
+          && liveReading[field] !== undefined
+          && Number(liveValues[field]) === Number(liveReading[field])
+        ));
+
+      if (isCurrentSheetReading) {
+        setFreshness(liveSheetReading.freshness);
+        setPreviewStatus('Live score calculated by the backend from the latest sheet reading.');
+        return;
+      }
+
       setFreshness(calculateLiveFreshness({
         category,
         expiryDate,
@@ -602,7 +626,7 @@ const FreshnessLab = () => {
     }, 60);
 
     return () => window.clearTimeout(timer);
-  }, [category, expiryDate, temperatureC, humidityPct, gasLevel]);
+  }, [category, expiryDate, temperatureC, humidityPct, gasLevel, liveSheetReading]);
 
   const sendTelemetry = async () => {
     if (!sensor.foodItemId && !sensor.deviceId) {
@@ -694,7 +718,7 @@ const FreshnessLab = () => {
           <div className="section-header">
             <div>
               <p className="eyebrow">Sensor input</p>
-              <h2>Hardware simulator</h2>
+              <h2>Live sensor feed</h2>
             </div>
             <div className="lab-status-stack">
               <button className="btn-secondary" type="button" onClick={() => loadLiveSheetStatus()} disabled={loadingLiveSheet}>
@@ -706,6 +730,16 @@ const FreshnessLab = () => {
                 </span>
               )}
             </div>
+          </div>
+
+          <div className="selected-food-strip sync-status-strip">
+            <span>
+              <strong>{liveSheetReading?.observedAt ? formatDateTime(liveSheetReading.observedAt) : 'Waiting for sheet data'}</strong>
+              <small>{liveSheetReading ? `Sheet row ${liveSheetReading.rowNumber} · auto-refreshes every 5 sec` : 'Google Sheets connection'}</small>
+            </span>
+            <span><strong>{liveSheetReading?.reading?.temperatureC ?? '--'}°C</strong><small>Temperature</small></span>
+            <span><strong>{liveSheetReading?.reading?.humidityPct ?? '--'}%</strong><small>Humidity</small></span>
+            <span><strong>{liveSheetReading?.reading?.gasLevel ?? '--'}</strong><small>Gas signal</small></span>
           </div>
 
           <div className="preset-grid">

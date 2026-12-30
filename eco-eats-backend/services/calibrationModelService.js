@@ -90,6 +90,22 @@ function confidenceFromDistances(bestDistance, secondDistance) {
     return Number(clamp((base * 0.65) + (separation * 0.35), 0, 0.98).toFixed(2));
 }
 
+function matchesEmptyBaseline(vector, model) {
+    const emptyLabel = model.labels.find((label) => label.state === 'empty' || label.label?.includes('empty'));
+    if (!emptyLabel) return false;
+
+    const tolerances = { mq2: 15, mq3: 25, mq135: 15 };
+    const availableGasFeatures = Object.keys(tolerances).filter((feature) => vector[feature] !== null);
+    if (availableGasFeatures.length < 2) return false;
+
+    return availableGasFeatures.every((feature) => {
+        const center = emptyLabel.features?.[feature]?.mean;
+        const spread = emptyLabel.features?.[feature]?.std || 0;
+        return center !== null && center !== undefined
+            && Math.abs(vector[feature] - center) <= Math.max(tolerances[feature], spread * 4);
+    });
+}
+
 function classifyReading(reading = {}, options = {}) {
     const model = options.model || loadModel();
     if (!model || !Array.isArray(model.labels) || model.labels.length === 0) return null;
@@ -113,6 +129,7 @@ function classifyReading(reading = {}, options = {}) {
 
     return {
         ...best,
+        isEmptyBaseline: matchesEmptyBaseline(vector, model),
         confidence: confidenceFromDistances(best.distance, second?.distance),
         trainedAt: model.trainedAt,
         modelVersion: model.version,
