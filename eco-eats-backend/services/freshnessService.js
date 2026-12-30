@@ -50,6 +50,23 @@ const CATEGORY_PROFILES = {
         gasCritical: 75,
         gasUnsafe: 92
     },
+    'ripe-banana': {
+        label: 'Ripe banana',
+        baseShelfLifeMinutes: 48 * 60,
+        tcs: false,
+        idealTempC: 15,
+        coldSafeMaxC: 18,
+        chillingMinC: 13,
+        hotHoldingMinC: null,
+        dangerMaxC: 30,
+        q10: 2,
+        humidityMin: 85,
+        humidityMax: 95,
+        idealHumidityPct: 90,
+        gasWatch: 50,
+        gasCritical: 75,
+        gasUnsafe: 92
+    },
     bakery: {
         label: 'Bakery',
         baseShelfLifeMinutes: 48 * 60,
@@ -173,6 +190,7 @@ function isHotHeld(temperatureC, profile) {
 function temperatureBand(temperatureC, profile) {
     if (temperatureC === null) return 'unknown';
     if (profile.tcs && isHotHeld(temperatureC, profile)) return 'hot_holding';
+    if (profile.chillingMinC !== undefined && temperatureC < profile.chillingMinC) return 'chilling_risk';
     if (temperatureC <= profile.coldSafeMaxC) return 'safe_cold';
     if (temperatureC < profile.dangerMaxC) return profile.tcs ? 'danger_zone' : 'quality_risk';
     return 'extreme';
@@ -181,7 +199,7 @@ function temperatureBand(temperatureC, profile) {
 function q10Rate(temperatureC, profile) {
     if (temperatureC === null || isHotHeld(temperatureC, profile)) return 1;
 
-    const deltaC = Math.max(0, temperatureC - profile.idealTempC);
+    const deltaC = Math.max(0, temperatureC - profile.idealTempC, (profile.chillingMinC || 0) - temperatureC);
     return Number(Math.pow(profile.q10, deltaC / 10).toFixed(2));
 }
 
@@ -271,6 +289,8 @@ function buildSignals({ band, rate, gasIndex, humidityPct, profile, stalePenalty
 
     if (band === 'safe_cold') {
         signals.push('Temperature is inside the recommended cold holding range for this category.');
+    } else if (band === 'chilling_risk') {
+        signals.push(`Temperature is below the ${profile.chillingMinC}°C chilling threshold for this category.`);
     } else if (band === 'hot_holding') {
         signals.push('Temperature is high enough for hot holding of prepared food.');
     } else if (band === 'danger_zone') {
@@ -417,7 +437,7 @@ function calibrationScoreFloor(prediction) {
     return null;
 }
 
-function applyCalibratedPrediction(snapshot, prediction, normalized, now) {
+function applyCalibratedPrediction(snapshot, prediction, normalized, now, category) {
     const calibratedSignal = `Sensor signature is closest to ${prediction.label} (${Math.round(prediction.confidence * 100)}% confidence).`;
     const calibratedSnapshot = {
         ...snapshot,
@@ -438,16 +458,19 @@ function applyCalibratedPrediction(snapshot, prediction, normalized, now) {
 
     if (!prediction) return snapshot;
 
-    if ((prediction.state === 'empty' || prediction.label.includes('empty')) && likelyCalibratedMatch(prediction, 0.2, 0.01, 2.5)) {
-        const scoreFloor = calibrationScoreFloor(prediction) ?? 90;
+    // The bundled labeled classes do not include bananas. Keep their fresh/rotten
+    // overrides out of banana scoring while still using the empty-box baseline.
+    if (category === 'ripe-banana' && !prediction.isEmptyBaseline) return snapshot;
+
+    if (prediction.isEmptyBaseline && likelyCalibratedMatch(prediction, 0.2, 0.01, 2.5)) {
         return {
             ...calibratedSnapshot,
-            score: Math.max(snapshot.score ?? 0, scoreFloor),
-            state: 'good',
+            score: null,
+            state: 'empty',
             effectiveExpiryDate: null,
             remainingShelfLifeMinutes: null,
-            confidence: Math.max(snapshot.confidence, prediction.confidence),
-            recommendation: 'Container matches the open-container baseline. Ambient sensor condition looks stable; add food before routing.',
+            confidence: prediction.confidence,
+            recommendation: 'No food detected. Freshness scoring will start when food is placed in the container.',
             signals: ['Container matches the empty baseline calibration.', ...snapshot.signals],
             temperatureC: normalized.temperatureC,
             humidityPct: normalized.humidityPct
@@ -585,7 +608,7 @@ function buildFreshnessSnapshot(reading = {}, options = {}) {
         })
     };
 
-    return applyCalibratedPrediction(snapshot, classifyReading(normalized), normalized, now);
+    return applyCalibratedPrediction(snapshot, classifyReading(normalized), normalized, now, category);
 }
 
 module.exports = {

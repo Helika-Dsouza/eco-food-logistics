@@ -25,6 +25,7 @@ import { geocodeLocation } from '../utils/routingClient';
 
 const DEFAULT_MAP_CENTER = [12.9716, 77.5946];
 const OPERATIONS_REFRESH_MS = 20000;
+const LIVE_SENSOR_REFRESH_MS = 5000;
 
 const profileFromUser = (user) => ({
   address: user?.address || '',
@@ -504,7 +505,7 @@ const Dashboard = () => {
     setLiveSensorError('');
 
     try {
-      const res = await api.get('/iot/live-status');
+      const res = await api.get('/iot/live-status', { params: { category: 'ripe-banana' } });
       setLiveSensorStatus(res.data);
     } catch (err) {
       console.error('Live sensor status failed:', err);
@@ -569,7 +570,7 @@ const Dashboard = () => {
 
     const refreshTimer = window.setInterval(() => {
       loadLiveSensorStatus({ silent: true });
-    }, OPERATIONS_REFRESH_MS);
+    }, LIVE_SENSOR_REFRESH_MS);
 
     return () => window.clearInterval(refreshTimer);
   }, [loadLiveSensorStatus, user]);
